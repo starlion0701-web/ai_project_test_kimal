@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LearnFlow AI — 학습 자료 소화 및 TIL 자동 생성</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" />
+  <style>
+    :root {
+      --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    html, body {
+      font-family: var(--font-sans);
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+      height: 100%;
+    }
+    .app-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    .touch-target {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .mono {
+      font-family: var(--font-mono);
+    }
+    .md-preview pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 1rem;
+      border-radius: 0.75rem;
+      overflow-x: auto;
+      max-width: 100%;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      margin: 0.75rem 0;
+    }
+    .md-preview code {
+      font-family: var(--font-mono);
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 0.1rem 0.35rem;
+      border-radius: 0.3rem;
+      font-size: 0.85em;
+    }
+    .md-preview pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .md-preview table {
+      display: block;
+      width: 100%;
+      overflow-x: auto;
+      border-collapse: collapse;
+      margin: 0.75rem 0;
+    }
+    .md-preview th, .md-preview td {
+      border: 1px solid #cbd5e1;
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .md-preview h1 { font-size: 1.5rem; font-weight: 700; margin: 0.75rem 0; }
+    .md-preview h2 { font-size: 1.2rem; font-weight: 700; margin: 1rem 0 0.5rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; }
+    .md-preview h3 { font-size: 1.05rem; font-weight: 600; margin: 0.75rem 0 0.35rem; }
+    .md-preview ul, .md-preview ol { padding-left: 1.25rem; margin: 0.5rem 0; }
+    .md-preview ul { list-style-type: disc; }
+    .md-preview ol { list-style-type: decimal; }
+    .md-preview blockquote { border-left: 3px solid #4f46e5; padding-left: 0.75rem; color: #475569; margin: 0.75rem 0; }
+    .code-scroll {
+      overflow-x: auto;
+      max-width: 100%;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-6 py-2.5">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="btnGoHome" type="button" onclick="navigateView('dashboard')" aria-label="대시보드로 이동"
+            class="touch-target inline-flex items-center gap-2 px-2 rounded-lg hover:bg-slate-100 font-bold text-indigo-600 text-base sm:text-lg">
+            <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white text-sm font-bold">LF</span>
+            <span class="truncate">LearnFlow AI</span>
+          </button>
+          <span id="headerWorkspaceBadge" class="hidden text-xs sm:text-sm font-medium text-slate-600 truncate max-w-[160px] sm:max-w-[260px]"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Python Server Status & Manual Control -->
+          <div class="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2.5 py-1 border border-slate-200">
+            <span id="serverDot" class="h-2.5 w-2.5 rounded-full bg-slate-400"></span>
+            <span id="serverStatusText" class="text-xs font-medium text-slate-700">확인 중...</span>
+            <button id="btnConnect" type="button" onclick="handleConnect()" aria-label="Python 서버 연결하기"
+              class="touch-target px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed">
+              연결하기
+            </button>
+            <button id="btnDisconnect" type="button" onclick="handleDisconnect()" aria-label="Python 서버 연결끊기"
+              class="touch-target px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+              연결끊기
+            </button>
+          </div>
+
+          <span id="usagePill" class="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">
+            AI 0/20
+          </span>
+
+          <button id="btnAdminNav" type="button" onclick="navigateView('admin')" aria-label="관리자 페이지"
+            class="hidden touch-target px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100">
+            관리자
+          </button>
+        </div>
+      </div>
+
+      <!-- Optional User Email Bar (for Auth/Admin Identification) -->
+      <div class="max-w-7xl mx-auto mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 border-t border-slate-100 pt-2">
+        <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+          <label for="userEmailInput" class="font-medium text-slate-700 whitespace-nowrap">학습 계정 이메일:</label>
+          <input id="userEmailInput" type="email" placeholder="이메일 입력 (선택)"
+            class="w-full max-w-xs rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="button" onclick="applyUserEmail()" aria-label="계정 적용"
+            class="touch-target px-3 py-1 rounded-lg bg-slate-800 text-white font-medium hover:bg-slate-700">
+            적용
+          </button>
+        </div>
+        <div id="globalAlert" class="hidden text-xs font-medium px-2.5 py-1 rounded-lg"></div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24 lg:pb-8">
+      <!-- VIEW 1: DASHBOARD -->
+      <section id="viewDashboard" class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">내 학습 워크스페이스</h1>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">PDF·코드·기술 아티클을 업로드해 퀴즈, RAG Q&amp;A, TIL 마크다운으로 전환하세요.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadWorkspaces()" aria-label="목록 새로고침"
+              class="touch-target px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">
+              조회
+            </button>
+            <button type="button" onclick="openNewWorkspaceModal()" aria-label="새 학습 노트 만들기"
+              class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm">
+              + 새 학습 노트 만들기
+            </button>
+          </div>
+        </div>
+
+        <!-- Search & Filter -->
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="searchWorkspaceInput" type="search" placeholder="워크스페이스 제목 또는 태그 검색..."
+            onkeydown="if(event.key==='Enter') loadWorkspaces()"
+            class="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="tagFilterInput" type="text" placeholder="태그 필터 (예: Spring)"
+            onkeydown="if(event.key==='Enter') loadWorkspaces()"
+            class="sm:w-48 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="button" onclick="loadWorkspaces()" aria-label="검색 실행"
+            class="touch-target px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">
+            검색
+          </button>
+        </div>
+
+        <!-- Workspace List (Strict Empty Initial State) -->
+        <div id="workspaceGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="col-span-full bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
+            <p class="text-sm font-semibold text-slate-700">표시할 학습 워크스페이스가 없습니다.</p>
+            <p class="text-xs text-slate-500 mt-1">상단의 [조회] 버튼을 누르거나 [+ 새 학습 노트 만들기]로 첫 학습 노트를 등록하세요.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: LEARNING WORKSPACE -->
+      <section id="viewWorkspace" class="hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2 min-w-0">
+            <button type="button" onclick="navigateView('dashboard')" aria-label="목록으로 돌아가기"
+              class="touch-target px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium hover:bg-slate-50">
+              ← 목록
+            </button>
+            <h2 id="wsTitle" class="text-lg sm:text-xl font-bold text-slate-900 truncate"></h2>
+            <span id="wsStatusBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="triggerQuickTil()" aria-label="TIL 마크다운 생성"
+              class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 shadow-sm">
+              TIL 마크다운 생성
+            </button>
+          </div>
+        </div>
+
+        <!-- Desktop Split-View (lg:grid-cols-12) / Mobile Single Column -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- LEFT PANE: SOURCES -->
+          <div id="paneSources" class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">학습 소스 관리</h3>
+              <span id="sourceCountLabel" class="text-xs text-slate-500">0개</span>
+            </div>
+
+            <!-- Multi-Input Tabs -->
+            <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+              <button type="button" id="srcTabPdf" onclick="switchSourceInputTab('pdf')"
+                class="touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm">PDF 업로드</button>
+              <button type="button" id="srcTabCode" onclick="switchSourceInputTab('code')"
+                class="touch-target text-xs font-semibold rounded-lg text-slate-600">코드 스니펫</button>
+              <button type="button" id="srcTabUrl" onclick="switchSourceInputTab('url')"
+                class="touch-target text-xs font-semibold rounded-lg text-slate-600">웹 URL</button>
+            </div>
+
+            <!-- PDF Form -->
+            <div id="srcFormPdf" class="space-y-2">
+              <label class="block text-xs font-medium text-slate-600">PDF 파일 선택 (최대 20MB, 50페이지 이내)</label>
+              <input id="pdfFileInput" type="file" accept="application/pdf"
+                class="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold hover:file:bg-indigo-100" />
+              <button type="button" onclick="handleUploadPdf()" aria-label="PDF 파싱 및 등록"
+                class="touch-target w-full rounded-xl bg-indigo-600 text-white text-xs font-semibold py-2.5 hover:bg-indigo-700">
+                PDF 업로드 및 벡터 임베딩
+              </button>
+            </div>
+
+            <!-- Code Form -->
+            <div id="srcFormCode" class="hidden space-y-2">
+              <div class="grid grid-cols-2 gap-2">
+                <input id="codeTitleInput" type="text" placeholder="파일명 (예: JwtFilter.java)"
+                  class="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+                <select id="codeLangSelect" aria-label="코드 언어 선택"
+                  class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                  <option value="python">Python</option>
+                  <option value="typescript">TypeScript</option>
+                  <option value="javascript">JavaScript</option>
+                  <option value="java">Java</option>
+                  <option value="sql">SQL</option>
+                  <option value="markdown">Markdown</option>
+                </select>
+              </div>
+              <textarea id="codeContentInput" rows="6" placeholder="코드 스니펫 또는 학습 텍스트를 붙여넣으세요..."
+                class="mono w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+              <button type="button" onclick="handleAddCode()" aria-label="코드 스니펫 저장"
+                class="touch-target w-full rounded-xl bg-indigo-600 text-white text-xs font-semibold py-2.5 hover:bg-indigo-700">
+                코드 저장 및 벡터 임베딩
+              </button>
+            </div>
+
+            <!-- URL Form -->
+            <div id="srcFormUrl" class="hidden space-y-2">
+              <input id="urlSourceInput" type="url" placeholder="https:// 기술 블로그 또는 아티클 URL"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              <button type="button" onclick="handleAddUrl()" aria-label="URL 스크래핑"
+                class="touch-target w-full rounded-xl bg-indigo-600 text-white text-xs font-semibold py-2.5 hover:bg-indigo-700">
+                URL 본문 추출 및 임베딩
+              </button>
+            </div>
+
+            <!-- Upload Progress Indicator -->
+            <div id="sourceProgressBox" class="hidden rounded-xl bg-indigo-50 border border-indigo-200 p-3 text-xs text-indigo-800 font-medium">
+              처리 중: 텍스트 추출 → 청킹 → Gemini 벡터 임베딩 저장...
+            </div>
+
+            <!-- Source List -->
+            <div id="sourceList" class="space-y-2">
+              <p class="text-xs text-slate-500 text-center py-4">등록된 학습 소스가 없습니다.</p>
+            </div>
+
+            <!-- Source Preview -->
+            <div id="sourcePreviewBox" class="hidden border-t border-slate-200 pt-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span id="sourcePreviewTitle" class="text-xs font-bold text-slate-800 truncate"></span>
+                <button type="button" onclick="copySourcePreview()" aria-label="소스 본문 복사"
+                  class="touch-target px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">
+                  복사
+                </button>
+              </div>
+              <pre id="sourcePreviewContent" class="code-scroll mono bg-slate-900 text-slate-100 rounded-xl p-3 text-xs max-h-64 overflow-y-auto whitespace-pre"></pre>
+            </div>
+          </div>
+
+          <!-- RIGHT PANE: QUIZ / RAG CHAT / TIL EDITOR -->
+          <div id="paneStudio" class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+            <!-- Desktop Segmented Tabs -->
+            <div class="hidden lg:grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+              <button type="button" id="deskTabQuiz" onclick="switchStudioTab('quiz')"
+                class="touch-target text-xs font-semibold rounded-lg text-slate-600">퀴즈 복습</button>
+              <button type="button" id="deskTabChat" onclick="switchStudioTab('chat')"
+                class="touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm">AI 튜터 Q&amp;A</button>
+              <button type="button" id="deskTabTil" onclick="switchStudioTab('til')"
+                class="touch-target text-xs font-semibold rounded-lg text-slate-600">TIL 에디터</button>
+            </div>
+
+            <!-- TAB A: QUIZ -->
+            <div id="studioQuiz" class="hidden space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">AI 자동 퀴즈 &amp; 오답 복습</h3>
+                  <p class="text-xs text-slate-500">객관식·단답형·빈칸 채우기 혼합 5문항</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button id="btnRetryWrong" type="button" onclick="retryWrongQuestions()"
+                    class="hidden touch-target px-3 py-2 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100">
+                    오답만 다시 풀기
+                  </button>
+                  <button type="button" onclick="handleGenerateQuiz()" aria-label="퀴즈 생성"
+                    class="touch-target px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">
+                    퀴즈 생성 (5문항)
+                  </button>
+                </div>
+              </div>
+              <div id="quizContainer" class="space-y-3">
+                <p class="text-xs text-slate-500 text-center py-8">생성된 퀴즈가 없습니다. 소스를 등록한 뒤 [퀴즈 생성]을 눌러 주세요.</p>
+              </div>
+            </div>
+
+            <!-- TAB B: RAG Q&A CHATBOT -->
+            <div id="studioChat" class="space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">하이브리드 RAG Q&amp;A 튜터</h3>
+                  <p class="text-xs text-slate-500">업로드된 PDF·코드 출처 기반 답변 (도메인 외 질문 자동 차단)</p>
+                </div>
+              </div>
+
+              <div id="chatMessagesBox" class="space-y-3 max-h-[42dvh] sm:max-h-[460px] overflow-y-auto pr-1">
+                <p class="text-xs text-slate-500 text-center py-8">질문을 입력하면 업로드된 학습 자료를 검색해 출처와 함께 답변합니다.</p>
+              </div>
+
+              <!-- Suggested Question Chips -->
+              <div id="suggestedChipsBox" class="flex flex-wrap gap-2"></div>
+
+              <!-- Chat Input -->
+              <div class="flex gap-2 pt-2 border-t border-slate-100">
+                <input id="chatQuestionInput" type="text" placeholder="업로드한 PDF와 코드에 대해 질문해 보세요..."
+                  onkeydown="if(event.key==='Enter') handleSendChat()"
+                  class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button type="button" onclick="handleSendChat()" aria-label="질문 전송"
+                  class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">
+                  전송
+                </button>
+              </div>
+            </div>
+
+            <!-- TAB C: TIL / INTERVIEW MARKDOWN EDITOR -->
+            <div id="studioTil" class="hidden space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <select id="outputTemplateSelect" aria-label="아웃풋 템플릿 선택"
+                  class="touch-target rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">
+                  <option value="til">TIL 기술 블로그 초안 (6단 스키마)</option>
+                  <option value="interview_qa">기술 면접 예상 Q&amp;A 시트 (P1)</option>
+                </select>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="handleGenerateOutput()" aria-label="마크다운 초안 생성"
+                    class="touch-target px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">
+                    초안 생성
+                  </button>
+                  <button type="button" onclick="handleSaveOutput()" aria-label="마크다운 저장"
+                    class="touch-target px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">
+                    저장
+                  </button>
+                  <button type="button" onclick="handleCopyMarkdown()" aria-label="마크다운 복사"
+                    class="touch-target px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">
+                    복사
+                  </button>
+                  <button type="button" onclick="handleDownloadMarkdown()" aria-label="마크다운 파일 다운로드"
+                    class="touch-target px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
+                    .md 다운로드
+                  </button>
+                </div>
+              </div>
+
+              <!-- Mobile Edit / Preview Switch -->
+              <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl md:hidden">
+                <button type="button" id="btnTilMobileEdit" onclick="switchTilMobileMode('edit')"
+                  class="touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm">편집</button>
+                <button type="button" id="btnTilMobilePreview" onclick="switchTilMobileMode('preview')"
+                  class="touch-target text-xs font-semibold rounded-lg text-slate-600">미리보기</button>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div id="tilEditorWrap">
+                  <textarea id="tilMarkdownEditor" rows="16" oninput="renderMarkdownPreview()"
+                    placeholder="생성된 TIL 마크다운 초안이 여기에 표시됩니다."
+                    class="mono w-full rounded-xl border border-slate-300 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+                <div id="tilPreviewWrap" class="hidden md:block rounded-xl border border-slate-200 bg-slate-50 p-4 max-h-[420px] overflow-y-auto">
+                  <div id="tilMarkdownPreview" class="md-preview text-sm text-slate-800">
+                    <p class="text-xs text-slate-500">아직 생성된 마크다운 초안이 없습니다.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: ADMIN PORTAL -->
+      <section id="viewAdmin" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">관리자 대시보드 (/admin)</h1>
+            <p class="text-xs text-slate-500">ADMIN_EMAILS 화이트리스트 서버 검증 통과 계정 전용</p>
+          </div>
+          <button type="button" onclick="loadAdminStats()" aria-label="통계 새로고침"
+            class="touch-target px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+            새로고침
+          </button>
+        </div>
+        <div id="adminStatsCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 overflow-x-auto">
+          <h2 class="text-sm font-bold text-slate-800 mb-3">사용자별 AI 사용량 및 일일 한도 관리</h2>
+          <table class="w-full text-xs text-left">
+            <thead class="text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="py-2 pr-3">이메일</th>
+                <th class="py-2 pr-3">워크스페이스</th>
+                <th class="py-2 pr-3">오늘 AI 호출</th>
+                <th class="py-2 pr-3">일일 한도</th>
+                <th class="py-2">한도 조정</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersBody">
+              <tr><td colspan="5" class="py-6 text-center text-slate-500">조회된 데이터가 없습니다.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Fixed Bottom Tab Bar (Visible only in Workspace view on <lg screens) -->
+    <nav id="mobileBottomBar" aria-label="워크스페이스 모바일 탭"
+      class="hidden lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5">
+      <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
+        <button type="button" id="mobTabSources" onclick="switchMobileWorkspaceTab('sources')"
+          class="touch-target rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50">소스</button>
+        <button type="button" id="mobTabQuiz" onclick="switchMobileWorkspaceTab('quiz')"
+          class="touch-target rounded-xl text-xs font-semibold text-slate-600">퀴즈</button>
+        <button type="button" id="mobTabChat" onclick="switchMobileWorkspaceTab('chat')"
+          class="touch-target rounded-xl text-xs font-semibold text-slate-600">AI 챗봇</button>
+        <button type="button" id="mobTabTil" onclick="switchMobileWorkspaceTab('til')"
+          class="touch-target rounded-xl text-xs font-semibold text-slate-600">TIL</button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- New Workspace Modal -->
+  <div id="newWorkspaceModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">새 학습 노트 만들기</h3>
+        <button type="button" onclick="closeNewWorkspaceModal()" aria-label="닫기"
+          class="touch-target text-slate-500 hover:text-slate-800 font-bold">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">학습 주제 제목</label>
+          <input id="newWsTitleInput" type="text" placeholder="예: Spring Security JWT 인증"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">태그 (쉼표로 구분)</label>
+          <input id="newWsTagsInput" type="text" placeholder="예: Spring, JWT, Backend"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeNewWorkspaceModal()"
+          class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium">취소</button>
+        <button type="button" onclick="handleCreateWorkspace()"
+          class="touch-target px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">생성하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      connected: false,
+      userEmail: '',
+      isAdmin: false,
+      currentView: 'dashboard',
+      workspaces: [],
+      currentWorkspace: null,
+      activeStudioTab: 'chat',
+      activeMobileTab: 'sources',
+      activeQuiz: null,
+      quizWrongOnlyIds: null,
+      activeOutputId: null
+    };
+
+    function showAlert(msg, type) {
+      const el = document.getElementById('globalAlert');
+      el.textContent = msg;
+      el.className = 'text-xs font-medium px-2.5 py-1 rounded-lg ' + (
+        type === 'error' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
+        type === 'success' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+        'bg-indigo-50 text-indigo-700 border border-indigo-200'
+      );
+      el.classList.remove('hidden');
+      clearTimeout(window.__alertTimer);
+      window.__alertTimer = setTimeout(() => el.classList.add('hidden'), 5000);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function updateConnectionUI(status, message) {
+      const dot = document.getElementById('serverDot');
+      const txt = document.getElementById('serverStatusText');
+      const btnConn = document.getElementById('btnConnect');
+      const btnDisc = document.getElementById('btnDisconnect');
+
+      if (status === 'connected') {
+        state.connected = true;
+        dot.className = 'h-2.5 w-2.5 rounded-full bg-emerald-500';
+        txt.textContent = message || 'Python 서버 연결됨';
+        btnConn.disabled = true;
+        btnDisc.disabled = false;
+      } else {
+        state.connected = false;
+        dot.className = 'h-2.5 w-2.5 rounded-full ' + (status === 'disconnected' ? 'bg-slate-400' : 'bg-rose-500');
+        txt.textContent = message || '연결이 끊어졌습니다';
+        btnConn.disabled = false;
+        btnDisc.disabled = true;
+      }
+    }
+
+    function requireConnected() {
+      if (!state.connected) {
+        showAlert('연결이 끊어졌습니다. 상단의 [연결하기] 버튼을 먼저 클릭해 주세요.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    function runGas(fnName, args) {
+      return new Promise((resolve, reject) => {
+        if (typeof google === 'undefined' || !google.script || !google.script.run) {
+          reject(new Error('Google Apps Script 실행 환경이 아닙니다.'));
+          return;
+        }
+        const runner = google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(reject);
+        runner[fnName].apply(runner, args || []);
+      });
+    }
+
+    async function handleConnect() {
+      document.getElementById('serverStatusText').textContent = '연결 확인 중...';
+      try {
+        const res = await runGas('connectPythonServer');
+        if (res && res.connected) {
+          updateConnectionUI('connected', '연결됨 (' + res.latencyMs + 'ms)');
+          if (res.userEmail && !state.userEmail) {
+            state.userEmail = res.userEmail;
+            document.getElementById('userEmailInput').value = res.userEmail;
+          }
+          await refreshUserProfile();
+        } else {
+          updateConnectionUI('error', (res && res.message) || '연결 실패');
+        }
+      } catch (err) {
+        updateConnectionUI('error', err.message || '연결 오류');
+      }
+    }
+
+    async function handleDisconnect() {
+      try {
+        const res = await runGas('disconnectPythonServer');
+        updateConnectionUI('disconnected', (res && res.message) || '연결이 끊어졌습니다');
+      } catch (err) {
+        updateConnectionUI('disconnected', '연결이 끊어졌습니다');
+      }
+    }
+
+    async function refreshUserProfile() {
+      if (!state.connected) return;
+      const res = await runGas('getMe', [state.userEmail]);
+      if (res && res.ok && res.data) {
+        state.isAdmin = Boolean(res.data.is_admin);
+        document.getElementById('btnAdminNav').classList.toggle('hidden', !state.isAdmin);
+        const pill = document.getElementById('usagePill');
+        pill.textContent = 'AI ' + res.data.daily_usage + '/' + res.data.daily_limit;
+        pill.classList.remove('hidden');
+      }
+    }
+
+    async function applyUserEmail() {
+      state.userEmail = document.getElementById('userEmailInput').value.trim();
+      showAlert('계정이 반영되었습니다.', 'info');
+      if (state.connected) {
+        await refreshUserProfile();
+      }
+    }
+
+    function navigateView(view) {
+      state.currentView = view;
+      document.getElementById('viewDashboard').classList.toggle('hidden', view !== 'dashboard');
+      document.getElementById('viewWorkspace').classList.toggle('hidden', view !== 'workspace');
+      document.getElementById('viewAdmin').classList.toggle('hidden', view !== 'admin');
+      document.getElementById('mobileBottomBar').classList.toggle('hidden', view !== 'workspace');
+      document.getElementById('headerWorkspaceBadge').classList.toggle('hidden', view !== 'workspace');
+      if (view === 'admin') {
+        loadAdminStats();
+      }
+    }
+
+    async function loadWorkspaces() {
+      if (!requireConnected()) return;
+      const search = document.getElementById('searchWorkspaceInput').value.trim();
+      const tag = document.getElementById('tagFilterInput').value.trim();
+      const res = await runGas('listWorkspaces', [search, tag, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '워크스페이스 조회 실패', 'error');
+        return;
+      }
+      state.workspaces = Array.isArray(res.data) ? res.data : [];
+      renderWorkspaces();
+    }
+
+    function renderWorkspaces() {
+      const grid = document.getElementById('workspaceGrid');
+      if (!state.workspaces.length) {
+        grid.innerHTML =
+          '<div class="col-span-full bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">' +
+          '<p class="text-sm font-semibold text-slate-700">표시할 학습 워크스페이스가 없습니다.</p>' +
+          '<p class="text-xs text-slate-500 mt-1">[+ 새 학습 노트 만들기]를 클릭해 첫 학습 노트를 만들어 보세요.</p>' +
+          '</div>';
+        return;
+      }
+
+      const statusMap = {
+        source_added: { label: '자료 등록됨', cls: 'bg-slate-100 text-slate-700' },
+        quiz_completed: { label: '퀴즈 완료', cls: 'bg-amber-100 text-amber-800' },
+        til_published: { label: 'TIL 발행됨', cls: 'bg-emerald-100 text-emerald-800' }
+      };
+
+      grid.innerHTML = state.workspaces.map(ws => {
+        const st = statusMap[ws.status] || statusMap.source_added;
+        const counts = ws.source_counts || {};
+        const countLabel = 'PDF ' + (counts.pdf || 0) + ' · 코드 ' + (counts.code || 0) + ' · URL ' + (counts.url || 0);
+        const tagsHtml = (ws.tags || []).map(t =>
+          '<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-medium">#' + escapeHtml(t) + '</span>'
+        ).join('');
+
+        return (
+          '<div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-indigo-300 transition">' +
+            '<div class="space-y-2">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<button type="button" onclick="openWorkspace(\'' + ws.id + '\')" class="text-left font-bold text-slate-900 hover:text-indigo-600 text-base leading-snug">' +
+                  escapeHtml(ws.title) +
+                '</button>' +
+                '<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' + st.cls + '">' + st.label + '</span>' +
+              '</div>' +
+              '<p class="text-xs text-slate-500">' + countLabel + '</p>' +
+              '<div class="flex flex-wrap gap-1.5">' + tagsHtml + '</div>' +
+            '</div>' +
+            '<div class="flex items-center justify-between pt-2 border-t border-slate-100">' +
+              '<button type="button" onclick="openWorkspace(\'' + ws.id + '\')" class="touch-target px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">학습 열기</button>' +
+              '<button type="button" onclick="handleDeleteWorkspace(\'' + ws.id + '\')" class="touch-target px-3 py-1.5 rounded-lg text-rose-600 text-xs font-semibold hover:bg-rose-50">삭제</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function openNewWorkspaceModal() {
+      document.getElementById('newWsTitleInput').value = '';
+      document.getElementById('newWsTagsInput').value = '';
+      document.getElementById('newWorkspaceModal').classList.remove('hidden');
+    }
+
+    function closeNewWorkspaceModal() {
+      document.getElementById('newWorkspaceModal').classList.add('hidden');
+    }
+
+    async function handleCreateWorkspace() {
+      if (!requireConnected()) return;
+      const title = document.getElementById('newWsTitleInput').value.trim();
+      const rawTags = document.getElementById('newWsTagsInput').value;
+      if (!title) {
+        showAlert('학습 주제 제목을 입력해 주세요.', 'error');
+        return;
+      }
+      const tags = rawTags.split(',').map(s => s.trim()).filter(Boolean);
+      const res = await runGas('createWorkspace', [title, tags, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '생성 실패', 'error');
+        return;
+      }
+      closeNewWorkspaceModal();
+      showAlert('새 학습 워크스페이스가 생성되었습니다.', 'success');
+      await loadWorkspaces();
+      if (res.data && res.data.id) {
+        await openWorkspace(res.data.id);
+      }
+    }
+
+    async function handleDeleteWorkspace(id) {
+      if (!requireConnected()) return;
+      if (!confirm('이 워크스페이스와 포함된 모든 학습 자료를 삭제할까요?')) return;
+      const res = await runGas('deleteWorkspace', [id, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '삭제 실패', 'error');
+        return;
+      }
+      showAlert('삭제되었습니다.', 'success');
+      await loadWorkspaces();
+    }
+
+    async function openWorkspace(id) {
+      if (!requireConnected()) return;
+      const res = await runGas('getWorkspace', [id, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '워크스페이스 로드 실패', 'error');
+        return;
+      }
+      state.currentWorkspace = res.data;
+      state.activeQuiz = (res.data.quizzes && res.data.quizzes[0]) || null;
+      state.quizWrongOnlyIds = null;
+      const latestOutput = (res.data.outputs && res.data.outputs[0]) || null;
+      state.activeOutputId = latestOutput ? latestOutput.id : null;
+
+      document.getElementById('wsTitle').textContent = res.data.title;
+      document.getElementById('headerWorkspaceBadge').textContent = '/ ' + res.data.title;
+      const stLabels = { source_added: '자료 등록됨', quiz_completed: '퀴즈 완료', til_published: 'TIL 발행됨' };
+      const stBadge = document.getElementById('wsStatusBadge');
+      stBadge.textContent = stLabels[res.data.status] || '자료 등록됨';
+      stBadge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold ' + (
+        res.data.status === 'til_published' ? 'bg-emerald-100 text-emerald-800' :
+        res.data.status === 'quiz_completed' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+      );
+
+      renderSources();
+      renderQuiz();
+      renderChat();
+      renderSuggestedChips(res.data.suggested_questions || []);
+
+      document.getElementById('tilMarkdownEditor').value = latestOutput ? latestOutput.markdown_content : '';
+      renderMarkdownPreview();
+
+      navigateView('workspace');
+      syncResponsiveWorkspacePanes();
+    }
+
+    function switchSourceInputTab(tab) {
+      ['pdf', 'code', 'url'].forEach(t => {
+        document.getElementById('srcForm' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('srcTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.className = t === tab
+          ? 'touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm'
+          : 'touch-target text-xs font-semibold rounded-lg text-slate-600';
+      });
+    }
+
+    function switchStudioTab(tab) {
+      state.activeStudioTab = tab;
+      ['quiz', 'chat', 'til'].forEach(t => {
+        document.getElementById('studio' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('deskTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.className = t === tab
+          ? 'touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm'
+          : 'touch-target text-xs font-semibold rounded-lg text-slate-600';
+      });
+    }
+
+    function switchMobileWorkspaceTab(tab) {
+      state.activeMobileTab = tab;
+      if (tab !== 'sources') {
+        switchStudioTab(tab);
+      }
+      ['sources', 'quiz', 'chat', 'til'].forEach(t => {
+        const btn = document.getElementById('mobTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.className = t === tab
+          ? 'touch-target rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50'
+          : 'touch-target rounded-xl text-xs font-semibold text-slate-600';
+      });
+      syncResponsiveWorkspacePanes();
+    }
+
+    function syncResponsiveWorkspacePanes() {
+      const isDesktop = window.innerWidth >= 1024;
+      const paneSources = document.getElementById('paneSources');
+      const paneStudio = document.getElementById('paneStudio');
+      if (isDesktop) {
+        paneSources.classList.remove('hidden');
+        paneStudio.classList.remove('hidden');
+      } else {
+        paneSources.classList.toggle('hidden', state.activeMobileTab !== 'sources');
+        paneStudio.classList.toggle('hidden', state.activeMobileTab === 'sources');
+      }
+    }
+    window.addEventListener('resize', syncResponsiveWorkspacePanes);
+
+    function renderSources() {
+      const sources = (state.currentWorkspace && state.currentWorkspace.sources) || [];
+      document.getElementById('sourceCountLabel').textContent = sources.length + '개';
+      const box = document.getElementById('sourceList');
+      if (!sources.length) {
+        box.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">등록된 학습 소스가 없습니다.</p>';
+        document.getElementById('sourcePreviewBox').classList.add('hidden');
+        return;
+      }
+      box.innerHTML = sources.map((s, idx) => (
+        '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50">' +
+          '<button type="button" onclick="previewSource(' + idx + ')" class="text-left min-w-0 flex-1">' +
+            '<span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-slate-800 text-white text-[10px] font-bold uppercase">' + escapeHtml(s.source_type) + '</span>' +
+            '<span class="text-xs font-semibold text-slate-800 break-all">' + escapeHtml(s.title) + '</span>' +
+          '</button>' +
+          '<button type="button" onclick="handleDeleteSource(\'' + s.id + '\')" aria-label="소스 삭제" class="touch-target px-2 text-xs text-rose-600 hover:bg-rose-50 rounded-lg">삭제</button>' +
+        '</div>'
+      )).join('');
+      previewSource(0);
+    }
+
+    function previewSource(idx) {
+      const sources = (state.currentWorkspace && state.currentWorkspace.sources) || [];
+      const src = sources[idx];
+      if (!src) return;
+      document.getElementById('sourcePreviewTitle').textContent = src.title;
+      document.getElementById('sourcePreviewContent').textContent = src.extracted_text || '';
+      document.getElementById('sourcePreviewBox').classList.remove('hidden');
+    }
+
+    function copySourcePreview() {
+      const text = document.getElementById('sourcePreviewContent').textContent || '';
+      navigator.clipboard.writeText(text).then(() => showAlert('소스 본문이 복사되었습니다.', 'success'));
+    }
+
+    async function handleUploadPdf() {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      const input = document.getElementById('pdfFileInput');
+      const file = input.files && input.files[0];
+      if (!file) {
+        showAlert('업로드할 PDF 파일을 선택해 주세요.', 'error');
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        showAlert('PDF 파일은 최대 20MB 이하만 허용됩니다.', 'error');
+        return;
+      }
+      const prog = document.getElementById('sourceProgressBox');
+      prog.classList.remove('hidden');
+      try {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const res = await runGas('uploadPdfSource', [state.currentWorkspace.id, file.name, file.type || 'application/pdf', base64, state.userEmail]);
+        if (!res.ok) {
+          showAlert(res.error || 'PDF 업로드 실패', 'error');
+        } else {
+          input.value = '';
+          showAlert('PDF 파싱 및 벡터 임베딩 완료!', 'success');
+          await openWorkspace(state.currentWorkspace.id);
+          await refreshUserProfile();
+        }
+      } finally {
+        prog.classList.add('hidden');
+      }
+    }
+
+    async function handleAddCode() {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      const title = document.getElementById('codeTitleInput').value.trim();
+      const lang = document.getElementById('codeLangSelect').value;
+      const code = document.getElementById('codeContentInput').value;
+      if (!title || !code.trim()) {
+        showAlert('파일명과 코드 내용을 모두 입력해 주세요.', 'error');
+        return;
+      }
+      const prog = document.getElementById('sourceProgressBox');
+      prog.classList.remove('hidden');
+      try {
+        const res = await runGas('addCodeSource', [state.currentWorkspace.id, title, lang, code, state.userEmail]);
+        if (!res.ok) {
+          showAlert(res.error || '코드 등록 실패', 'error');
+        } else {
+          document.getElementById('codeTitleInput').value = '';
+          document.getElementById('codeContentInput').value = '';
+          showAlert('코드 스니펫 임베딩 완료!', 'success');
+          await openWorkspace(state.currentWorkspace.id);
+          await refreshUserProfile();
+        }
+      } finally {
+        prog.classList.add('hidden');
+      }
+    }
+
+    async function handleAddUrl() {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      const url = document.getElementById('urlSourceInput').value.trim();
+      if (!url) {
+        showAlert('URL을 입력해 주세요.', 'error');
+        return;
+      }
+      const prog = document.getElementById('sourceProgressBox');
+      prog.classList.remove('hidden');
+      try {
+        const res = await runGas('addUrlSource', [state.currentWorkspace.id, url, state.userEmail]);
+        if (!res.ok) {
+          showAlert(res.error || 'URL 추출 실패', 'error');
+        } else {
+          document.getElementById('urlSourceInput').value = '';
+          showAlert('웹 아티클 추출 및 임베딩 완료!', 'success');
+          await openWorkspace(state.currentWorkspace.id);
+          await refreshUserProfile();
+        }
+      } finally {
+        prog.classList.add('hidden');
+      }
+    }
+
+    async function handleDeleteSource(sourceId) {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      const res = await runGas('deleteSource', [state.currentWorkspace.id, sourceId, state.userEmail]);
+      if (res.ok) {
+        await openWorkspace(state.currentWorkspace.id);
+      }
+    }
+
+    async function handleGenerateQuiz() {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      showAlert('Gemini AI가 5문항 퀴즈를 생성하고 있습니다...', 'info');
+      const res = await runGas('generateQuiz', [state.currentWorkspace.id, 5, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '퀴즈 생성 실패', 'error');
+        return;
+      }
+      state.activeQuiz = res.data;
+      state.quizWrongOnlyIds = null;
+      renderQuiz();
+      await refreshUserProfile();
+      showAlert('퀴즈가 생성되었습니다!', 'success');
+    }
+
+    function renderQuiz() {
+      const container = document.getElementById('quizContainer');
+      const btnRetry = document.getElementById('btnRetryWrong');
+      const quiz = state.activeQuiz;
+      if (!quiz || !quiz.questions || !quiz.questions.length) {
+        btnRetry.classList.add('hidden');
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">생성된 퀴즈가 없습니다. 소스를 등록한 뒤 [퀴즈 생성]을 눌러 주세요.</p>';
+        return;
+      }
+
+      const latestSub = quiz.submissions && quiz.submissions.length ? quiz.submissions[quiz.submissions.length - 1] : null;
+      const resultMap = {};
+      if (latestSub && latestSub.results) {
+        latestSub.results.forEach(r => { resultMap[String(r.id)] = r; });
+      }
+      const hasWrong = latestSub && latestSub.wrong_ids && latestSub.wrong_ids.length > 0;
+      btnRetry.classList.toggle('hidden', !hasWrong);
+
+      const questions = state.quizWrongOnlyIds
+        ? quiz.questions.filter(q => state.quizWrongOnlyIds.includes(String(q.id)))
+        : quiz.questions;
+
+      let html = '';
+      if (latestSub && !state.quizWrongOnlyIds) {
+        html += '<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs font-semibold text-emerald-800">최근 채점 결과: ' + latestSub.correct + ' / ' + latestSub.total + ' 정답</div>';
+      }
+
+      questions.forEach((q, idx) => {
+        const qid = String(q.id);
+        const resItem = state.quizWrongOnlyIds ? null : resultMap[qid];
+        const typeLabel = q.type === 'multiple_choice' ? '객관식' : q.type === 'fill_blank' ? '빈칸 채우기' : '단답형';
+
+        html += '<div class="rounded-xl border border-slate-200 p-3.5 space-y-2.5">';
+        html += '<div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-indigo-700">Q' + (idx + 1) + ' · ' + typeLabel + '</span>';
+        if (q.citation) {
+          html += '<span class="text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">' + escapeHtml(q.citation) + '</span>';
+        }
+        html += '</div>';
+        html += '<p class="text-sm font-semibold text-slate-900">' + escapeHtml(q.question) + '</p>';
+        if (q.code_snippet) {
+          html += '<pre class="code-scroll mono bg-slate-900 text-slate-100 rounded-lg p-2.5 text-xs">' + escapeHtml(q.code_snippet) + '</pre>';
+        }
+
+        if (q.type === 'multiple_choice' && Array.isArray(q.options) && q.options.length) {
+          html += '<div class="space-y-1.5">';
+          q.options.forEach(opt => {
+            html += '<label class="touch-target flex items-center gap-2.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs">' +
+              '<input type="radio" name="quiz_q_' + qid + '" value="' + escapeHtml(opt) + '" class="h-4 w-4 text-indigo-600" />' +
+              '<span>' + escapeHtml(opt) + '</span></label>';
+          });
+          html += '</div>';
+        } else {
+          html += '<input type="text" data-quiz-input="' + qid + '" placeholder="정답 키워드를 입력하세요..." ' +
+            'class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />';
+        }
+
+        if (resItem) {
+          const boxCls = resItem.is_correct ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900';
+          html += '<div class="rounded-xl border p-2.5 text-xs space-y-1 ' + boxCls + '">' +
+            '<p class="font-bold">' + (resItem.is_correct ? '정답입니다!' : '오답입니다. 정답: ' + escapeHtml(resItem.correct_answer)) + '</p>' +
+            '<p>' + escapeHtml(resItem.explanation) + '</p>' +
+            '</div>';
+        }
+        html += '</div>';
+      });
+
+      html += '<button type="button" onclick="handleSubmitQuiz()" class="touch-target w-full rounded-xl bg-slate-900 text-white text-sm font-semibold py-2.5 hover:bg-slate-800">답안 제출 및 채점하기</button>';
+      container.innerHTML = html;
+    }
+
+    function retryWrongQuestions() {
+      const quiz = state.activeQuiz;
+      if (!quiz || !quiz.submissions || !quiz.submissions.length) return;
+      const latest = quiz.submissions[quiz.submissions.length - 1];
+      state.quizWrongOnlyIds = latest.wrong_ids || [];
+      renderQuiz();
+      showAlert('틀린 ' + state.quizWrongOnlyIds.length + '문항만 다시 풀어 보세요!', 'info');
+    }
+
+    async function handleSubmitQuiz() {
+      if (!requireConnected() || !state.currentWorkspace || !state.activeQuiz) return;
+      const answers = {};
+      state.activeQuiz.questions.forEach(q => {
+        const qid = String(q.id);
+        const radio = document.querySelector('input[name="quiz_q_' + qid + '"]:checked');
+        const textInp = document.querySelector('input[data-quiz-input="' + qid + '"]');
+        if (radio) answers[qid] = radio.value;
+        else if (textInp) answers[qid] = textInp.value;
+      });
+      const res = await runGas('submitQuiz', [state.currentWorkspace.id, state.activeQuiz.id, answers, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '채점 실패', 'error');
+        return;
+      }
+      state.quizWrongOnlyIds = null;
+      await openWorkspace(state.currentWorkspace.id);
+      switchStudioTab('quiz');
+      showAlert('채점이 완료되었습니다!', 'success');
+    }
+
+    function renderChat() {
+      const box = document.getElementById('chatMessagesBox');
+      const msgs = (state.currentWorkspace && state.currentWorkspace.chat_messages) || [];
+      if (!msgs.length) {
+        box.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">질문을 입력하면 업로드된 학습 자료를 검색해 출처와 함께 답변합니다.</p>';
+        return;
+      }
+      box.innerHTML = msgs.map(m => {
+        const isUser = m.role === 'user';
+        const bubbleCls = isUser
+          ? 'ml-auto bg-indigo-600 text-white'
+          : (m.blocked ? 'mr-auto bg-rose-50 text-rose-800 border border-rose-200' : 'mr-auto bg-slate-100 text-slate-900 border border-slate-200');
+        const citesHtml = (m.citations || []).length
+          ? '<div class="flex flex-wrap gap-1 mt-2">' + m.citations.map(c =>
+              '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-medium">' + escapeHtml(c.label) + '</span>'
+            ).join('') + '</div>'
+          : '';
+        return '<div class="max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm whitespace-pre-wrap ' + bubbleCls + '">' +
+          escapeHtml(m.content) + citesHtml + '</div>';
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderSuggestedChips(chips) {
+      const box = document.getElementById('suggestedChipsBox');
+      if (!chips || !chips.length) {
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = chips.slice(0, 3).map(q =>
+        '<button type="button" onclick="useSuggestedChip(this.dataset.q)" data-q="' + escapeHtml(q) + '" ' +
+        'class="touch-target px-3 py-1.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-medium hover:bg-indigo-100 text-left">' +
+        escapeHtml(q) + '</button>'
+      ).join('');
+    }
+
+    function useSuggestedChip(q) {
+      document.getElementById('chatQuestionInput').value = q;
+      handleSendChat();
+    }
+
+    async function handleSendChat() {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      const input = document.getElementById('chatQuestionInput');
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+      showAlert('RAG 벡터 검색 및 답변 생성 중...', 'info');
+      const res = await runGas('sendChatQuestion', [state.currentWorkspace.id, q, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '질문 처리 실패', 'error');
+        return;
+      }
+      await openWorkspace(state.currentWorkspace.id);
+      switchStudioTab('chat');
+      if (res.data && res.data.suggested_questions && res.data.suggested_questions.length) {
+        renderSuggestedChips(res.data.suggested_questions);
+      }
+      await refreshUserProfile();
+    }
+
+    function triggerQuickTil() {
+      switchStudioTab('til');
+      if (window.innerWidth < 1024) {
+        switchMobileWorkspaceTab('til');
+      }
+      handleGenerateOutput();
+    }
+
+    async function handleGenerateOutput() {
+      if (!requireConnected() || !state.currentWorkspace) return;
+      const tpl = document.getElementById('outputTemplateSelect').value;
+      showAlert('Gemini AI가 구조화된 마크다운 초안을 생성하고 있습니다...', 'info');
+      const res = await runGas('generateOutput', [state.currentWorkspace.id, tpl, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '마크다운 생성 실패', 'error');
+        return;
+      }
+      state.activeOutputId = res.data.id;
+      document.getElementById('tilMarkdownEditor').value = res.data.markdown_content || '';
+      renderMarkdownPreview();
+      await refreshUserProfile();
+      showAlert('마크다운 초안 생성이 완료되었습니다!', 'success');
+    }
+
+    async function handleSaveOutput() {
+      if (!requireConnected() || !state.currentWorkspace || !state.activeOutputId) {
+        showAlert('먼저 초안을 생성해 주세요.', 'error');
+        return;
+      }
+      const md = document.getElementById('tilMarkdownEditor').value;
+      const res = await runGas('saveEditedOutput', [state.currentWorkspace.id, state.activeOutputId, md, state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '저장 실패', 'error');
+        return;
+      }
+      showAlert('수정된 마크다운이 저장되었습니다.', 'success');
+    }
+
+    function renderMarkdownPreview() {
+      const md = document.getElementById('tilMarkdownEditor').value;
+      const target = document.getElementById('tilMarkdownPreview');
+      if (!md.trim()) {
+        target.innerHTML = '<p class="text-xs text-slate-500">아직 생성된 마크다운 초안이 없습니다.</p>';
+        return;
+      }
+      target.innerHTML = typeof marked !== 'undefined' ? marked.parse(md) : '<pre>' + escapeHtml(md) + '</pre>';
+    }
+
+    function switchTilMobileMode(mode) {
+      const editWrap = document.getElementById('tilEditorWrap');
+      const prevWrap = document.getElementById('tilPreviewWrap');
+      const btnE = document.getElementById('btnTilMobileEdit');
+      const btnP = document.getElementById('btnTilMobilePreview');
+      if (mode === 'edit') {
+        editWrap.classList.remove('hidden');
+        prevWrap.classList.add('hidden');
+        btnE.className = 'touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm';
+        btnP.className = 'touch-target text-xs font-semibold rounded-lg text-slate-600';
+      } else {
+        editWrap.classList.add('hidden');
+        prevWrap.classList.remove('hidden');
+        btnP.className = 'touch-target text-xs font-semibold rounded-lg bg-white text-indigo-700 shadow-sm';
+        btnE.className = 'touch-target text-xs font-semibold rounded-lg text-slate-600';
+        renderMarkdownPreview();
+      }
+    }
+
+    function handleCopyMarkdown() {
+      const md = document.getElementById('tilMarkdownEditor').value;
+      if (!md.trim()) {
+        showAlert('복사할 마크다운이 없습니다.', 'error');
+        return;
+      }
+      navigator.clipboard.writeText(md).then(() => showAlert('마크다운이 클립보드에 복사되었습니다!', 'success'));
+    }
+
+    function handleDownloadMarkdown() {
+      const md = document.getElementById('tilMarkdownEditor').value;
+      if (!md.trim()) {
+        showAlert('다운로드할 마크다운이 없습니다.', 'error');
+        return;
+      }
+      const title = (state.currentWorkspace && state.currentWorkspace.title ? state.currentWorkspace.title : 'learnflow_til')
+        .replace(/[^a-zA-Z0-9가-힣_-]/g, '_');
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = title + '.md';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showAlert(title + '.md 파일이 다운로드되었습니다.', 'success');
+    }
+
+    async function loadAdminStats() {
+      if (!requireConnected()) return;
+      const res = await runGas('getAdminStats', [state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '관리자 접근 거부', 'error');
+        navigateView('dashboard');
+        return;
+      }
+      const d = res.data;
+      document.getElementById('adminStatsCards').innerHTML = [
+        { label: '전체 사용자', val: d.total_users },
+        { label: '활성 워크스페이스', val: d.total_workspaces },
+        { label: '임베딩 청크 수', val: d.total_chunks },
+        { label: '오늘 AI 호출 수', val: d.today_ai_calls }
+      ].map(item =>
+        '<div class="bg-white border border-slate-200 rounded-2xl p-4">' +
+          '<p class="text-xs text-slate-500">' + item.label + '</p>' +
+          '<p class="text-2xl font-bold text-slate-900 mt-1">' + item.val + '</p>' +
+        '</div>'
+      ).join('');
+
+      const tbody = document.getElementById('adminUsersBody');
+      if (!d.users || !d.users.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-500">조회된 사용자 기록이 없습니다.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = d.users.map(u =>
+        '<tr class="border-b border-slate-100">' +
+          '<td class="py-2.5 pr-3 font-medium">' + escapeHtml(u.email) + '</td>' +
+          '<td class="py-2.5 pr-3">' + u.workspace_count + '</td>' +
+          '<td class="py-2.5 pr-3">' + u.today_calls + '</td>' +
+          '<td class="py-2.5 pr-3">' + u.daily_limit + '</td>' +
+          '<td class="py-2.5"><button type="button" onclick="promptLimitUpdate(\'' + escapeHtml(u.email) + '\',' + u.daily_limit + ')" class="touch-target px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold">한도 조정</button></td>' +
+        '</tr>'
+      ).join('');
+    }
+
+    async function promptLimitUpdate(email, current) {
+      const next = prompt(email + '의 일일 AI 호출 한도를 입력하세요 (1~1000):', String(current));
+      if (!next) return;
+      const res = await runGas('updateAdminUserLimit', [email, Number(next), state.userEmail]);
+      if (!res.ok) {
+        showAlert(res.error || '한도 조정 실패', 'error');
+        return;
+      }
+      showAlert('일일 한도가 업데이트되었습니다.', 'success');
+      await loadAdminStats();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      handleConnect();
+    });
+  </script>
+</body>
+</html>
