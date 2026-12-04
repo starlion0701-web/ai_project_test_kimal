@@ -1,12 +1,11 @@
-import io
 import ipaddress
 import socket
 from typing import Any
 from urllib.parse import urlparse
 
+import fitz
 import httpx
 from bs4 import BeautifulSoup
-from pypdf import PdfReader
 
 from config import MAX_PDF_PAGES, MAX_PDF_SIZE_BYTES
 
@@ -15,61 +14,75 @@ class ParsingError(ValueError):
     """Raised when uploaded source content violates constraints or fails to parse."""
 
 
-def parse_pdf_bytes(data: bytes, filename: str) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
+def parse_pdf_bytes(
+    data: bytes, filename: str, password: str = ""
+) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
     if not data:
         raise ParsingError("PDF 파일 내용이 비어 있습니다.")
     if len(data) > MAX_PDF_SIZE_BYTES:
         raise ParsingError("PDF 파일 크기는 최대 20MB 이하만 허용됩니다.")
 
     try:
-        reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted:
-            try:
-                reader.decrypt("")
-            except Exception:
-                pass
+        doc = fitz.open(stream=data, filetype="pdf")
     except Exception as exc:
-        raise ParsingError(f"PDF 파일을 읽을 수 없습니다: {exc}") from exc
+        raise ParsingError(f"손상되었거나 유효하지 않은 PDF 파일입니다: {exc}") from exc
 
-    total_pages = len(reader.pages)
-    if total_pages == 0:
-        raise ParsingError("PDF에서 페이지를 찾을 수 없습니다.")
+    try:
+        if doc.needs_pass:
+            ok = False
+            for candidate in (password or "", ""):
+                if doc.authenticate(candidate):
+                    ok = True
+                    break
+            if not ok:
+                raise ParsingError(
+                    "비밀번호로 잠긴 PDF입니다. 아래 비밀번호 입력란에 암호를 입력하거나 암호를 해제한 뒤 다시 업로드해 주세요."
+                )
 
-    truncated = total_pages > MAX_PDF_PAGES
-    pages_to_read = reader.pages[:MAX_PDF_PAGES]
+        total_pages = len(doc)
+        if total_pages == 0:
+            raise ParsingError("PDF에서 페이지를 찾을 수 없습니다.")
 
-    segments: list[dict[str, Any]] = []
-    full_parts: list[str] = []
+        truncated = total_pages > MAX_PDF_PAGES
+        limit_pages = min(total_pages, MAX_PDF_PAGES)
 
-    for idx, page in enumerate(pages_to_read, start=1):
-        try:
-            text = (page.extract_text() or "").strip()
-        except Exception:
-            text = ""
-        if not text:
-            continue
-        full_parts.append(f"[Page {idx}]\n{text}")
-        segments.append(
-            {
-                "text": text,
-                "metadata": {
-                    "source_type": "pdf",
-                    "source_title": filename,
-                    "page": idx,
-                    "citation": f"{filename} p.{idx}",
-                },
-            }
-        )
+        segments: list[dict[str, Any]] = []
+        full_parts: list[str] = []
 
-    full_text = "\n\n".join(full_parts).strip()
-    meta = {
-        "page_count": total_pages,
-        "processed_pages": len(pages_to_read),
-        "truncated": truncated,
-        "size_bytes": len(data),
-        "needs_ocr": len(full_text) < 20,
-    }
-    return full_text, segments, meta
+        for idx in range(limit_pages):
+            page_num = idx + 1
+            text = (doc[idx].get_text("text") or "").strip()
+            if not text:
+                continue
+            full_parts.append(f"[Page {page_num}]\n{text}")
+            segments.append(
+                {
+                    "text": text,
+                    "metadata": {
+                        "source_type": "pdf",
+                        "source_title": filename,
+                        "page": page_num,
+                        "citation": f"{filename} p.{page_num}",
+                    },
+                }
+            )
+
+        full_text = "\n\n".join(full_parts).strip()
+        meta = {
+            "page_count": total_pages,
+            "processed_pages": limit_pages,
+            "truncated": truncated,
+            "size_bytes": len(data),
+            "needs_ocr": len(full_text) < 20,
+            "parser": "pymupdf",
+        }
+        return full_text, segments, meta
+    except ParsingError:
+        raise
+    except Exception as exc:
+        raise ParsingError(f"PDF 텍스트 추출 중 오류가 발생했습니다: {exc}") from exc
+    finally:
+        doc.close()
 
 
 def parse_code_snippet(
