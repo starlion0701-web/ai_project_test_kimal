@@ -1,0 +1,27 @@
+# Environment & Secrets (NEVER upload to GitHub)
+.env
+.env.*
+!.env.example
+!server/.env.example
+.clasprc.json
+**/.clasprc.json
+**/.clasp.json
+
+# JSON credentials / keys (keep required config manifests)
+*.json
+!gas/appsscript.json
+!.vscode/settings.json
+
+# Python / Local DB / Build
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.db
+*.sqlite3
+server/learnflow_local.db
+
+# Node / OS
+node_modules/
+.DS_Store
+Thumbs.db
