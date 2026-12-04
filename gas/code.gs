@@ -70,6 +70,7 @@ function connectPythonServer() {
       message: code >= 200 && code < 300 ? 'Python 서버 연결됨' : '응답 코드 ' + code,
       latencyMs: latencyMs,
       health: payload,
+      serverBaseUrl: code >= 200 && code < 300 ? baseUrl : '',
       userEmail: getCurrentUserEmail_()
     };
   } catch (err) {
@@ -179,14 +180,15 @@ function deleteWorkspace(workspaceId, userEmail) {
   return callPythonApi_('/api/workspaces/' + encodeURIComponent(workspaceId), 'delete', null, userEmail);
 }
 
-function uploadPdfSource(workspaceId, filename, mimeType, base64Content, userEmail) {
+function uploadPdfSource(workspaceId, filename, mimeType, base64Content, userEmail, pdfPassword) {
   return callPythonApi_(
     '/api/workspaces/' + encodeURIComponent(workspaceId) + '/sources/pdf-base64',
     'post',
     {
       filename: filename,
       mime_type: mimeType || 'application/pdf',
-      content_base64: base64Content
+      content_base64: base64Content,
+      password: pdfPassword || ''
     },
     userEmail
   );
