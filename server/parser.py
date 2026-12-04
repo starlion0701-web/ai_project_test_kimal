@@ -23,20 +23,29 @@ def parse_pdf_bytes(data: bytes, filename: str) -> tuple[str, list[dict[str, Any
 
     try:
         reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            try:
+                reader.decrypt("")
+            except Exception:
+                pass
     except Exception as exc:
         raise ParsingError(f"PDF 파일을 읽을 수 없습니다: {exc}") from exc
 
-    page_count = len(reader.pages)
-    if page_count == 0:
+    total_pages = len(reader.pages)
+    if total_pages == 0:
         raise ParsingError("PDF에서 페이지를 찾을 수 없습니다.")
-    if page_count > MAX_PDF_PAGES:
-        raise ParsingError(f"PDF는 최대 {MAX_PDF_PAGES}페이지 이하만 지원합니다. (현재 {page_count}페이지)")
+
+    truncated = total_pages > MAX_PDF_PAGES
+    pages_to_read = reader.pages[:MAX_PDF_PAGES]
 
     segments: list[dict[str, Any]] = []
     full_parts: list[str] = []
 
-    for idx, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
+    for idx, page in enumerate(pages_to_read, start=1):
+        try:
+            text = (page.extract_text() or "").strip()
+        except Exception:
+            text = ""
         if not text:
             continue
         full_parts.append(f"[Page {idx}]\n{text}")
@@ -53,10 +62,13 @@ def parse_pdf_bytes(data: bytes, filename: str) -> tuple[str, list[dict[str, Any
         )
 
     full_text = "\n\n".join(full_parts).strip()
-    if not full_text:
-        raise ParsingError("PDF에서 추출 가능한 텍스트가 없습니다. (스캔 이미지 전용 PDF는 지원되지 않습니다.)")
-
-    meta = {"page_count": page_count, "size_bytes": len(data)}
+    meta = {
+        "page_count": total_pages,
+        "processed_pages": len(pages_to_read),
+        "truncated": truncated,
+        "size_bytes": len(data),
+        "needs_ocr": len(full_text) < 20,
+    }
     return full_text, segments, meta
 
 

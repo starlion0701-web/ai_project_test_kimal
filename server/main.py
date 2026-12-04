@@ -19,6 +19,8 @@ from config import (
 )
 from gemini_service import (
     embed_text,
+    embed_texts,
+    extract_text_from_pdf_with_gemini,
     generate_output_markdown,
     generate_quiz_questions,
     generate_rag_answer,
@@ -254,8 +256,9 @@ def _embed_and_store_source(
     origin_url: str | None = None,
 ) -> dict[str, Any]:
     chunks = chunk_segments(segments)
-    for ch in chunks:
-        ch["embedding"] = embed_text(ch["content"])
+    vectors = embed_texts([ch["content"] for ch in chunks])
+    for ch, vec in zip(chunks, vectors):
+        ch["embedding"] = vec
 
     saved = repo.add_source_with_chunks(
         workspace_id=workspace_id,
@@ -272,6 +275,50 @@ def _embed_and_store_source(
     return saved
 
 
+def _parse_pdf_with_ocr_fallback(raw: bytes, filename: str) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
+    try:
+        full_text, segments, meta = parse_pdf_bytes(raw, filename)
+    except ParsingError as exc:
+        print(f"[PDF Parse Warning] pypdf failed for {filename}: {exc}")
+        ocr_text = extract_text_from_pdf_with_gemini(raw, filename)
+        if not ocr_text:
+            raise
+        meta = {"ocr_used": True, "size_bytes": len(raw)}
+        segments = [
+            {
+                "text": ocr_text,
+                "metadata": {
+                    "source_type": "pdf",
+                    "source_title": filename,
+                    "page": 1,
+                    "citation": f"{filename} (OCR)",
+                },
+            }
+        ]
+        return ocr_text, segments, meta
+
+    if meta.get("needs_ocr") or not full_text:
+        print(f"[PDF Parse Info] Empty text from pypdf for {filename}, trying Gemini multimodal OCR...")
+        ocr_text = extract_text_from_pdf_with_gemini(raw, filename)
+        if not ocr_text:
+            raise ParsingError("PDF에서 추출 가능한 텍스트가 없습니다. (암호화되었거나 텍스트가 없는 PDF입니다.)")
+        meta["ocr_used"] = True
+        segments = [
+            {
+                "text": ocr_text,
+                "metadata": {
+                    "source_type": "pdf",
+                    "source_title": filename,
+                    "page": 1,
+                    "citation": f"{filename} (OCR)",
+                },
+            }
+        ]
+        return ocr_text, segments, meta
+
+    return full_text, segments, meta
+
+
 @app.post("/api/workspaces/{workspace_id}/sources/pdf")
 async def upload_pdf_multipart(
     workspace_id: str,
@@ -284,7 +331,12 @@ async def upload_pdf_multipart(
     if not ws:
         raise HTTPException(status_code=404, detail="워크스페이스를 찾을 수 없습니다.")
 
-    if file.content_type and file.content_type not in ALLOWED_MIME_TYPES:
+    filename = file.filename or "document.pdf"
+    if (
+        file.content_type
+        and file.content_type not in ALLOWED_MIME_TYPES
+        and not filename.lower().endswith(".pdf")
+    ):
         raise HTTPException(status_code=400, detail="허용되지 않은 파일 형식입니다. (PDF만 업로드 가능)")
 
     raw = await file.read()
@@ -292,12 +344,13 @@ async def upload_pdf_multipart(
         raise HTTPException(status_code=400, detail="파일 크기는 최대 20MB 이하만 허용됩니다.")
 
     try:
-        full_text, segments, meta = parse_pdf_bytes(raw, file.filename or "document.pdf")
+        full_text, segments, meta = _parse_pdf_with_ocr_fallback(raw, filename)
     except ParsingError as exc:
+        print(f"[PDF Upload 400] {filename}: {exc}")
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     saved = _embed_and_store_source(
-        workspace_id, uid, email, "pdf", file.filename or "document.pdf", full_text, segments, meta
+        workspace_id, uid, email, "pdf", filename, full_text, segments, meta
     )
     return _ok(saved, "PDF 파싱 및 벡터 임베딩이 완료되었습니다.")
 
@@ -314,7 +367,11 @@ def upload_pdf_base64(
     if not ws:
         raise HTTPException(status_code=404, detail="워크스페이스를 찾을 수 없습니다.")
 
-    if body.mime_type not in ALLOWED_MIME_TYPES:
+    if (
+        body.mime_type
+        and body.mime_type not in ALLOWED_MIME_TYPES
+        and not body.filename.lower().endswith(".pdf")
+    ):
         raise HTTPException(status_code=400, detail="허용되지 않은 MIME 형식입니다.")
 
     try:
@@ -323,8 +380,9 @@ def upload_pdf_base64(
         raise HTTPException(status_code=400, detail="유효하지 않은 Base64 PDF 데이터입니다.") from exc
 
     try:
-        full_text, segments, meta = parse_pdf_bytes(raw, body.filename)
+        full_text, segments, meta = _parse_pdf_with_ocr_fallback(raw, body.filename)
     except ParsingError as exc:
+        print(f"[PDF Base64 400] {body.filename}: {exc}")
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     saved = _embed_and_store_source(

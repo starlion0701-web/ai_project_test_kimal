@@ -53,24 +53,72 @@ def _fallback_embedding(text: str, dims: int = 768) -> list[float]:
 
 
 def embed_text(text: str) -> list[float]:
+    return embed_texts([text])[0]
+
+
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    if not texts:
+        return []
     client = _get_client()
     if not client:
-        return _fallback_embedding(text)
+        return [_fallback_embedding(t) for t in texts]
 
-    trimmed = text[:6000]
-    for model_name in (GEMINI_EMBED_MODEL, "gemini-embedding-001"):
-        try:
-            config = types.EmbedContentConfig(output_dimensionality=768)
-            resp = client.models.embed_content(
-                model=model_name,
-                contents=trimmed,
-                config=config,
-            )
-            if resp.embeddings and resp.embeddings[0].values:
-                return list(resp.embeddings[0].values)
-        except Exception:
-            continue
-    return _fallback_embedding(text)
+    results: list[list[float]] = []
+    batch_size = 20
+    models_to_try = [GEMINI_EMBED_MODEL]
+    for fallback_model in ("gemini-embedding-001", "text-embedding-004"):
+        if fallback_model not in models_to_try:
+            models_to_try.append(fallback_model)
+
+    active_model: str | None = None
+    for i in range(0, len(texts), batch_size):
+        batch = [t[:6000] for t in texts[i : i + batch_size]]
+        embedded_batch: list[list[float]] | None = None
+
+        candidates = [active_model] if active_model else models_to_try
+        for model_name in candidates:
+            try:
+                config = types.EmbedContentConfig(output_dimensionality=768)
+                resp = client.models.embed_content(
+                    model=model_name,
+                    contents=batch,
+                    config=config,
+                )
+                if resp.embeddings and len(resp.embeddings) == len(batch):
+                    embedded_batch = [list(e.values) for e in resp.embeddings]
+                    active_model = model_name
+                    break
+            except Exception:
+                continue
+
+        if embedded_batch is not None:
+            results.extend(embedded_batch)
+        else:
+            results.extend(_fallback_embedding(t) for t in batch)
+
+    return results
+
+
+def extract_text_from_pdf_with_gemini(data: bytes, filename: str) -> str:
+    client = _get_client()
+    if not client:
+        return ""
+    try:
+        pdf_part = types.Part.from_bytes(data=data, mime_type="application/pdf")
+        resp = client.models.generate_content(
+            model=GEMINI_TEXT_MODEL,
+            contents=[
+                pdf_part,
+                (
+                    "이 PDF 문서의 모든 텍스트, 핵심 도표 설명, 코드 블록을 페이지 순서대로 빠짐없이 추출해 정리하라. "
+                    "가능하면 `[Page N]` 형식으로 페이지를 구분하여 순수 텍스트/마크다운으로 반환하라."
+                ),
+            ],
+            config=types.GenerateContentConfig(temperature=0.1),
+        )
+        return (resp.text or "").strip()
+    except Exception:
+        return ""
 
 
 def _is_obviously_out_of_scope(question: str) -> bool:
