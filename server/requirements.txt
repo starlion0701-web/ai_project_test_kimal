@@ -6,4 +6,5 @@ pydantic==2.10.4
 httpx==0.28.1
 beautifulsoup4==4.12.3
 pypdf==5.1.0
+cryptography==44.0.0
 google-genai==1.10.0

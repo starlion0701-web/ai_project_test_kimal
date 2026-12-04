@@ -37,7 +37,7 @@ jobs:
           env_vars: >-
             GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},
             GEMINI_TEXT_MODEL=gemini-3.5-flash-lite,
-            GEMINI_EMBED_MODEL=text-embedding-004,
+            GEMINI_EMBED_MODEL=gemini-embedding-001,
             SUPABASE_URL=https://hxyugsuuefjdlgxebixj.supabase.co,
             ADMIN_EMAILS=starlion0701@gmail.com,
             DEFAULT_DAILY_AI_LIMIT=20,
