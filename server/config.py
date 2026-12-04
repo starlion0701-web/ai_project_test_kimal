@@ -12,7 +12,7 @@ APP_VERSION = "1.1.0"
 
 PORT = int(os.getenv("PORT", "8080"))
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip()
+GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite").strip()
 GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "text-embedding-004").strip()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
